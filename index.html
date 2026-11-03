@@ -44,7 +44,18 @@ h1{font:700 1.75rem/1.15 var(--display);margin:0;letter-spacing:-.01em;text-wrap
   background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
 .datebox input{border:0;background:transparent;color:var(--ink);font:600 1.15rem var(--display);
   font-variant-numeric:tabular-nums;width:100%;padding:0}
-.lock{font-size:.75rem;color:var(--muted);white-space:nowrap}
+.datebox .dlabel{display:flex;flex-direction:column;gap:2px;min-width:0}
+.datebox .dsub{font-size:.78rem;color:var(--muted)}
+.datebox .dsub.past{color:var(--warn);font-weight:600}
+.datepick{display:flex;align-items:center;gap:8px;flex:none}
+.datepick input[type=date]{font:600 .95rem var(--body);color:var(--ink);background:var(--bg);border:1px solid var(--line);
+  border-radius:10px;padding:8px 10px;width:auto;color-scheme:inherit}
+.datepick input[type=date]:focus{outline:2px solid var(--accent);outline-offset:0}
+.datepick button{padding:8px 12px;font-size:.85rem}
+@media (max-width:440px){.datebox{flex-wrap:wrap}.datepick{width:100%}.datepick input[type=date]{flex:1}}
+.row.click{cursor:pointer}
+.row.click:hover{background:var(--bg)}
+.row.sel{background:var(--accent-soft)}
 
 .sym{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;transition:border-color .15s}
 .sym.on{border-color:var(--accent)}
@@ -140,15 +151,21 @@ h2{font:600 1.1rem var(--display);margin:0}
     </div>
   </header>
   <div class="tabs" role="tablist">
-    <button id="tabLog" role="tab" aria-selected="true">Log today</button>
+    <button id="tabLog" role="tab" aria-selected="true">Log</button>
     <button id="tabReport" role="tab" aria-selected="false">📊 Report</button>
   </div>
 
   <!-- LOG VIEW -->
   <section id="viewLog" style="display:flex;flex-direction:column;gap:20px">
     <div class="datebox">
-      <input id="date" type="text" readonly aria-label="Today's date" tabindex="-1">
-      <span class="lock">🔒 Fixed to today</span>
+      <div class="dlabel">
+        <input id="date" type="text" readonly aria-hidden="true" tabindex="-1">
+        <span class="dsub" id="dateSub">Today</span>
+      </div>
+      <div class="datepick">
+        <input id="pickDate" type="date" aria-label="Choose the date to log">
+        <button id="goToday" type="button" class="ghost" hidden>Today</button>
+      </div>
     </div>
 
     <form id="form" autocomplete="off" style="display:flex;flex-direction:column;gap:12px">
@@ -193,7 +210,7 @@ h2{font:600 1.1rem var(--display);margin:0}
           <div><div class="name">Low back pain</div></div></label>
       </div>
       <div class="med" id="medBox">
-        <div><div class="name" style="font-weight:600;font-size:1.05rem">💊 Medicine taken today</div><div class="hint" style="font-size:.85rem;color:var(--muted)">Select all you took (optional)</div></div>
+        <div><div class="name" style="font-weight:600;font-size:1.05rem" id="medTitle">💊 Medicine taken today</div><div class="hint" style="font-size:.85rem;color:var(--muted)">Select all you took (optional)</div></div>
         <div class="subs">
           <label class="chip"><input type="checkbox" name="medicines" value="Nucoxia MR"><span>Nucoxia MR</span></label>
           <label class="chip"><input type="checkbox" name="medicines" value="Gabapentin"><span>Gabapentin</span></label>
@@ -212,7 +229,7 @@ h2{font:600 1.1rem var(--display);margin:0}
     <div id="status" class="status" hidden></div>
 
     <div style="display:flex;flex-direction:column;gap:10px">
-      <h2>Recent days</h2>
+      <h2>Recent days <span style="font:400 .8rem var(--body);color:var(--muted)">· tap a day to edit it</span></h2>
       <div id="log" class="log"><div class="empty">Loading saved entries…</div></div>
     </div>
   </section>
@@ -305,8 +322,9 @@ const parseHead = str => splitList(str).map(s => { const [type, sev] = s.split('
 const STOM_TYPES = ['Too many farts','Incomplete evacuation','Vomit','Bloating'];
 const MEDS = ['Nucoxia MR','Gabapentin','Dolo','Naxdom','Mobizox','Rifagut'];
 const splitList = str => (str||'').split(',').map(s=>s.trim()).filter(Boolean);
-let savedToday = false;   // true once today's row exists in the sheet
+let savedToday = false;   // true once the SELECTED day's row exists in the sheet
 let armed = false;        // true after first tap when overwriting
+let allEntries = null;    // every saved entry (newest first), used to look up past days
 
 /* ---------- Dates (IST) ---------- */
 function istParts(d){
@@ -319,7 +337,53 @@ const parseKey = s => { const [d,m,y] = s.split('-').map(Number); return Date.UT
 const fmtKey = k => { const d = new Date(k); return `${String(d.getUTCDate()).padStart(2,'0')}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${d.getUTCFullYear()}`; };
 const shortKey = k => new Date(k).toLocaleDateString('en-IN',{day:'numeric',month:'short',timeZone:'UTC'});
 const DAY = 86400000;
-$('#date').value = new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(new Date());
+const isoKey = k => new Date(k).toISOString().slice(0,10);           // yyyy-mm-dd for <input type=date>
+const isoToKey = s => { const [y,m,d] = s.split('-').map(Number); return Date.UTC(y,m-1,d); };
+
+/* ---------- Selected date (today by default, any past date allowed) ---------- */
+let selKey = todayKey();
+const isToday = () => selKey === todayKey();
+const dayWord = () => isToday() ? 'today' : `on ${shortKey(selKey)}`;
+function applyDate(){
+  $('#date').value = new Date(selKey).toLocaleDateString('en-IN',{timeZone:'UTC',weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  $('#pickDate').max = isoKey(todayKey());
+  $('#pickDate').value = isoKey(selKey);
+  const ago = Math.round((todayKey() - selKey)/DAY);
+  $('#dateSub').textContent = isToday() ? 'Today' : `Past date · ${ago === 1 ? 'yesterday' : ago + ' days ago'}`;
+  $('#dateSub').classList.toggle('past', !isToday());
+  $('#goToday').hidden = isToday();
+  $('#medTitle').textContent = `💊 Medicine taken ${isToday() ? 'today' : 'that day'}`;
+  if (!$('#viewLog').hidden) $('#heading').textContent = `How did your body feel ${dayWord()}?`;
+}
+function clearForm(){
+  keys.forEach(k=>{ const el=$('#'+k); el.checked=false; el.dispatchEvent(new Event('change')); });
+  document.querySelectorAll('#form input[type=checkbox], #form input[type=radio]').forEach(i=>i.checked=false);
+  document.querySelectorAll('.sev').forEach(s=>s.hidden=true);
+  $('#medOther').value=''; $('#medOther').hidden=true; $('#notes').value='';
+  updateSummary();
+}
+// Load the selected day's saved entry (if any) into the form
+function showSelected(){
+  armed = false;
+  const entry = (allEntries||[]).find(e => e.date === fmtKey(selKey));
+  clearForm();
+  savedToday = !!entry;
+  if (entry){
+    fill(entry);
+    showStatus(`${isToday() ? 'Today' : fmtKey(selKey)} is already saved. Saving again will overwrite it.`, 'ok');
+  } else if (!isToday()){
+    showStatus(`Logging for a past date: ${fmtKey(selKey)}. Nothing saved for this day yet.`, '');
+  } else { $('#status').hidden = true; }
+  setButton(); markSelectedRow();
+}
+function selectDate(k){
+  if (!k || k > todayKey()) { applyDate(); return showStatus("Future dates can't be logged.", 'err'); }
+  selKey = k; applyDate(); showSelected();
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+$('#pickDate').addEventListener('change', e => { if (e.target.value) selectDate(isoToKey(e.target.value)); });
+$('#goToday').onclick = () => selectDate(todayKey());
+applyDate();
 
 /* ---------- Tabs ---------- */
 function showTab(report){
@@ -328,7 +392,7 @@ function showTab(report){
   $('#viewLog').hidden = report; $('#viewReport').hidden = !report;
   $('#saveBar').hidden = report;
   document.body.classList.toggle('report-mode', report);
-  $('#heading').textContent = report ? 'How has your body been doing?' : 'How did your body feel today?';
+  $('#heading').textContent = report ? 'How has your body been doing?' : `How did your body feel ${dayWord()}?`;
   if (report) loadReport();
 }
 $('#tabLog').onclick = () => showTab(false);
@@ -399,10 +463,13 @@ function showStatus(msg, kind, el='#status'){
 function setButton(){
   const b = $('#save');
   if (armed){ b.textContent = 'Yes, overwrite'; b.classList.add('danger'); $('#cancel').hidden = false; }
-  else { b.textContent = savedToday ? 'Update today' : 'Save today'; b.classList.remove('danger'); $('#cancel').hidden = true; }
+  else {
+    const when = isToday() ? 'today' : shortKey(selKey);
+    b.textContent = (savedToday ? 'Update ' : 'Save ') + when; b.classList.remove('danger'); $('#cancel').hidden = true;
+  }
 }
 function disarm(){ if (armed){ armed = false; setButton(); } }
-$('#cancel').onclick = () => { armed = false; setButton(); showStatus("Not overwritten. Today's saved entry is unchanged.", 'ok'); };
+$('#cancel').onclick = () => { armed = false; setButton(); showStatus(`Not overwritten. The saved entry for ${isToday() ? 'today' : fmtKey(selKey)} is unchanged.`, 'ok'); };
 
 function fill(e){
   const set = (id,v)=>{ const el=$('#'+id); el.checked = v==='Yes'; el.dispatchEvent(new Event('change')); };
@@ -437,7 +504,10 @@ function renderLog(entries){
   log.innerHTML = '';
   entries.slice(0,10).forEach(e=>{
     const tags = tagsFor(e);
-    const row = document.createElement('div'); row.className='row';
+    const row = document.createElement('div'); row.className='row click'; row.dataset.date = e.date;
+    row.tabIndex = 0; row.title = 'Tap to edit this day';
+    row.onclick = () => selectDate(parseKey(e.date));
+    row.onkeydown = ev => { if (ev.key === 'Enter') selectDate(parseKey(e.date)); };
     const d = document.createElement('div'); d.className='d'; d.textContent = e.date;
     const t = document.createElement('div'); t.className='tags';
     if (!tags.length){ const s=document.createElement('span'); s.className='tag none'; s.textContent='Symptom-free'; t.append(s); }
@@ -445,6 +515,10 @@ function renderLog(entries){
     if (e.medicines){ const s=document.createElement('span'); s.className='tag med-tag'; s.textContent='💊 ' + e.medicines; t.append(s); }
     row.append(d,t); log.append(row);
   });
+  markSelectedRow();
+}
+function markSelectedRow(){
+  document.querySelectorAll('#log .row').forEach(r => r.classList.toggle('sel', r.dataset.date === fmtKey(selKey)));
 }
 
 const notConfigured = () => SCRIPT_URL.startsWith('PASTE');
@@ -452,13 +526,13 @@ const notConfigured = () => SCRIPT_URL.startsWith('PASTE');
 async function load(){
   if (notConfigured()){ $('#log').innerHTML='<div class="empty">Add your Apps Script URL in the code to load entries.</div>'; return; }
   try{
-    const r = await fetch(SCRIPT_URL + '?limit=10'); const j = await r.json();
+    // Load every entry once, so any past day can be looked up and edited
+    const r = await fetch(SCRIPT_URL + '?limit=all'); const j = await r.json();
     if (!j.ok) throw new Error(j.error);
+    allEntries = j.entries;
+    reportCache = j.entries.map(e=>({...e, key: parseKey(e.date)}));
     renderLog(j.entries);
-    if (j.todayEntry){
-      savedToday = true; fill(j.todayEntry); armed = false; setButton();
-      showStatus("Today is already saved. Saving again will overwrite it.", 'ok');
-    }
+    showSelected();
   }catch(err){ $('#log').innerHTML = '<div class="empty">Could not load entries. Check your internet connection and the script URL.</div>'; }
 }
 
@@ -471,12 +545,15 @@ $('#save').addEventListener('click', async ()=>{
   if ($('#medOtherChk').checked && !$('#medOther').value.trim()){ $('#medOther').focus(); return showStatus('Write the other medicine name, or untick "Others".', 'err'); }
   if (notConfigured()) return showStatus('Add your Apps Script Web App URL in index.html first.', 'err');
 
+  if (selKey > todayKey()) return showStatus("Future dates can't be logged.", 'err');
+
   // Same day already saved → ask once before overwriting
   if (savedToday && !armed){
     armed = true; setButton();
-    return showStatus("Today's entry already exists. Tap \"Yes, overwrite\" to replace it with these answers.", 'err');
+    return showStatus(`The entry for ${isToday() ? 'today' : fmtKey(selKey)} already exists. Tap "Yes, overwrite" to replace it with these answers.`, 'err');
   }
 
+  d.date = fmtKey(selKey);   // dd-mm-yyyy; the sheet script saves the row under this date
   const btn = $('#save'); btn.disabled = true; btn.textContent = 'Saving…';
   try{
     const r = await fetch(SCRIPT_URL, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(d)});
