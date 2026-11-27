@@ -199,10 +199,24 @@ h2{font:600 1.1rem var(--display);margin:0}
         <label><input type="checkbox" class="main" id="stomach">
           <div><div class="name">Stomach upset</div><div class="hint">Select all that apply</div></div></label>
         <div class="subs" hidden>
+          <label class="chip"><input type="checkbox" name="stomachSymptoms" value="Nausea"><span>Nausea</span></label>
+          <label class="chip"><input type="checkbox" name="stomachSymptoms" value="Acidity / Heartburn"><span>Acidity / Heartburn (chest burning)</span></label>
+          <label class="chip"><input type="checkbox" name="stomachSymptoms" value="Burning in stomach"><span>Burning in stomach</span></label>
+          <label class="chip"><input type="checkbox" name="stomachSymptoms" value="Sour burps / Regurgitation"><span>Sour burps / Food coming up</span></label>
+          <label class="chip"><input type="checkbox" name="stomachSymptoms" value="Burping"><span>Frequent burping</span></label>
+          <label class="chip"><input type="checkbox" name="stomachSymptoms" value="Stomach pain / Cramps"><span>Stomach pain / Cramps</span></label>
+          <label class="chip"><input type="checkbox" name="stomachSymptoms" value="Indigestion / Heaviness"><span>Indigestion / Heaviness</span></label>
+          <label class="chip"><input type="checkbox" name="stomachSymptoms" value="Early fullness"><span>Feeling full quickly</span></label>
+          <label class="chip"><input type="checkbox" name="stomachSymptoms" value="Loss of appetite"><span>Loss of appetite</span></label>
           <label class="chip"><input type="checkbox" name="stomachSymptoms" value="Too many farts"><span>Too many farts</span></label>
-          <label class="chip"><input type="checkbox" name="stomachSymptoms" value="Incomplete evacuation"><span>Incomplete evacuation of bowel</span></label>
-          <label class="chip"><input type="checkbox" name="stomachSymptoms" value="Vomit"><span>Vomit</span></label>
           <label class="chip"><input type="checkbox" name="stomachSymptoms" value="Bloating"><span>Bloating</span></label>
+          <label class="chip"><input type="checkbox" name="stomachSymptoms" value="Constipation"><span>Constipation</span></label>
+          <label class="chip"><input type="checkbox" name="stomachSymptoms" value="Hard stool"><span>Hard stool</span></label>
+          <label class="chip"><input type="checkbox" name="stomachSymptoms" value="Loose motions"><span>Loose motions / Diarrhoea</span></label>
+          <label class="chip"><input type="checkbox" name="stomachSymptoms" value="Incomplete evacuation"><span>Incomplete evacuation of bowel</span></label>
+          <label class="chip"><input type="checkbox" name="stomachSymptoms" value="Mucus in stool"><span>Mucus in stool</span></label>
+          <label class="chip"><input type="checkbox" name="stomachSymptoms" value="Vomit"><span>Vomit</span></label>
+          <label class="chip"><input type="checkbox" name="stomachSymptoms" value="Blood in stool / Black stool"><span>Blood in stool / Black stool</span></label>
         </div>
       </div>
       <div class="sym" data-key="back">
@@ -319,7 +333,7 @@ const HEAD_TYPES = ['Migraine','Full head'];
 const SEVERITIES = ['Mild','Severe','Extreme'];
 // Headache is stored as "Migraine - Severe, Full head - Mild" (old entries: just "Migraine")
 const parseHead = str => splitList(str).map(s => { const [type, sev] = s.split(' - ').map(x=>x.trim()); return {type, sev: sev||''}; });
-const STOM_TYPES = ['Too many farts','Incomplete evacuation','Vomit','Bloating'];
+const STOM_TYPES = ['Nausea','Acidity / Heartburn','Burning in stomach','Sour burps / Regurgitation','Burping','Stomach pain / Cramps','Indigestion / Heaviness','Early fullness','Loss of appetite','Too many farts','Bloating','Constipation','Hard stool','Loose motions','Incomplete evacuation','Mucus in stool','Vomit','Blood in stool / Black stool'];
 const MEDS = ['Nucoxia MR','Gabapentin','Dolo','Naxdom','Mobizox','Rifagut'];
 const splitList = str => (str||'').split(',').map(s=>s.trim()).filter(Boolean);
 let savedToday = false;   // true once the SELECTED day's row exists in the sheet
@@ -667,8 +681,12 @@ function renderReport(){
     options:{ indexAxis:'y', maintainAspectRatio:false, plugins:{ legend:{ position:'bottom', labels:{ boxWidth:10 } } },
       scales:{ x:{ stacked:true, beginAtZero:true, ticks:{precision:0}, title:{display:true,text:'Days'} }, y:{ stacked:true, grid:{display:false} } } }
   });
+  // Stomach: show every symptom that was logged at least once (all 18 if none yet), most frequent first
+  const stomAll = STOM_TYPES.map((t, i) => [t, subCount('stomachSymptoms', STOM_TYPES)[i]]);
+  const stomShown = (stomAll.some(([, n]) => n) ? stomAll.filter(([, n]) => n) : stomAll).sort((a, b) => b[1] - a[1]);
+  $('#cStomach').parentElement.style.height = Math.max(160, 44 + stomShown.length * 30) + 'px';
   chart('cStomach', { type:'bar',
-    data:{ labels:['Too many farts','Incomplete evac.','Vomit','Bloating'], datasets:[{ data:subCount('stomachSymptoms', STOM_TYPES), backgroundColor:css('--c2'), borderRadius:6 }] },
+    data:{ labels:stomShown.map(x => x[0]), datasets:[{ data:stomShown.map(x => x[1]), backgroundColor:css('--c2'), borderRadius:6 }] },
     options:{ indexAxis:'y', maintainAspectRatio:false, plugins:{legend:{display:false}},
       scales:{ x:{ beginAtZero:true, ticks:{precision:0}, title:{display:true,text:'Days'} }, y:{ grid:{display:false} } } }
   });
