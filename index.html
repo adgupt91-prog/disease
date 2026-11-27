@@ -236,6 +236,11 @@ h2{font:600 1.1rem var(--display);margin:0}
         </div>
         <input type="text" id="medOther" placeholder="Write other medicine name(s), separated by commas" maxlength="200" hidden>
       </div>
+      <div class="eyebrow" style="margin-top:8px">🏥 Hospitalised today?</div>
+      <div style="display:flex;gap:8px">
+        <label class="chip"><input type="radio" name="hosp" value="No" checked><span>No</span></label>
+        <label class="chip"><input type="radio" name="hosp" value="Yes"><span>Yes, hospitalised</span></label>
+      </div>
       <label for="notes" class="eyebrow" style="margin-top:8px">Notes (optional)</label>
       <textarea id="notes" placeholder="Food, sleep, dose, triggers…"></textarea>
       <label for="changes" class="eyebrow" style="margin-top:8px">🔁 Change/Changes made from today onwards (optional)</label>
@@ -302,6 +307,11 @@ h2{font:600 1.1rem var(--display);margin:0}
         <h2>Stomach symptoms</h2>
         <div class="chartbox"><canvas id="cStomach"></canvas></div>
       </div>
+    </div>
+
+    <div class="card">
+      <h2>🏥 Hospitalised</h2>
+      <div id="hospList"></div>
     </div>
 
     <div class="card">
@@ -381,7 +391,7 @@ function clearForm(){
   keys.forEach(k=>{ const el=$('#'+k); el.checked=false; el.dispatchEvent(new Event('change')); });
   document.querySelectorAll('#form input[type=checkbox], #form input[type=radio]').forEach(i=>i.checked=false);
   document.querySelectorAll('.sev').forEach(s=>s.hidden=true);
-  $('#medOther').value=''; $('#medOther').hidden=true; $('#notes').value=''; $('#changes').value='';
+  $('#medOther').value=''; $('#medOther').hidden=true; $('#notes').value=''; $('#changes').value=''; setHosp(false);
   updateSummary();
 }
 // Load the selected day's saved entry (if any) into the form
@@ -432,6 +442,7 @@ document.querySelectorAll('.sym').forEach(card=>{
 });
 $('#notes').addEventListener('input', disarm);
 $('#changes').addEventListener('input', disarm);
+document.querySelectorAll('input[name="hosp"]').forEach(i => i.addEventListener('change', disarm));
 // Headache: picking a type opens its Mild / Severe / Extreme row
 document.querySelectorAll('.htype').forEach(h=>{
   const t = h.querySelector('input[name="headacheType"]'), sev = h.querySelector('.sev');
@@ -461,10 +472,17 @@ function medicinesList(){
 
 // "Changes" are saved inside the Notes column after this marker, so the Google Sheet / Apps Script need no change.
 const CHG_MARK = '[Changes from today] ';
+const HOSP_MARK = '[Hospitalised today] Yes';
 function splitNotes(e){
-  const raw = String(e.notes || ''), i = raw.indexOf(CHG_MARK);
-  return i < 0 ? {...e, notes: raw, changes: ''} : {...e, notes: raw.slice(0, i).trim(), changes: raw.slice(i + CHG_MARK.length).trim()};
+  let raw = String(e.notes || '');
+  const hospitalised = raw.includes(HOSP_MARK);
+  raw = raw.replace(HOSP_MARK, '');
+  const i = raw.indexOf(CHG_MARK);
+  return i < 0 ? {...e, notes: raw.trim(), changes: '', hospitalised}
+               : {...e, notes: raw.slice(0, i).trim(), changes: raw.slice(i + CHG_MARK.length).trim(), hospitalised};
 }
+const hospSel = () => (document.querySelector('input[name="hosp"]:checked') || {}).value === 'Yes';
+const setHosp = yes => document.querySelectorAll('input[name="hosp"]').forEach(i => i.checked = i.value === (yes ? 'Yes' : 'No'));
 const vals = n => [...document.querySelectorAll(`input[name="${n}"]:checked`)].map(i=>i.value);
 function collect(){
   return {
@@ -473,7 +491,7 @@ function collect(){
     stomach: $('#stomach').checked, stomachSymptoms: vals('stomachSymptoms'),
     back: $('#back').checked,
     medicines: medicinesList().join(', '),
-    notes: [$('#notes').value.trim(), $('#changes').value.trim() ? CHG_MARK + $('#changes').value.trim() : ''].filter(Boolean).join('\n')
+    notes: [$('#notes').value.trim(), hospSel() ? HOSP_MARK : '', $('#changes').value.trim() ? CHG_MARK + $('#changes').value.trim() : ''].filter(Boolean).join('\n')
   };
 }
 function updateSummary(){
@@ -515,7 +533,7 @@ function fill(e){
   const meds = splitList(e.medicines), other = meds.filter(m => !MEDS.includes(m));
   document.querySelectorAll('input[name="medicines"]').forEach(i=>i.checked = meds.includes(i.value));
   $('#medOtherChk').checked = other.length > 0; $('#medOther').hidden = !other.length; $('#medOther').value = other.join(', ');
-  { const p = splitNotes(e); $('#notes').value = p.notes; $('#changes').value = p.changes; }
+  { const p = splitNotes(e); $('#notes').value = p.notes; $('#changes').value = p.changes; setHosp(p.hospitalised); }
   updateSummary();
 }
 
@@ -542,6 +560,7 @@ function renderLog(entries){
     if (!tags.length){ const s=document.createElement('span'); s.className='tag none'; s.textContent='Symptom-free'; t.append(s); }
     tags.forEach(x=>{ const s=document.createElement('span'); s.className='tag'; s.textContent=x; t.append(s); });
     if (e.medicines){ const s=document.createElement('span'); s.className='tag med-tag'; s.textContent='💊 ' + e.medicines; t.append(s); }
+    if (splitNotes(e).hospitalised){ const s=document.createElement('span'); s.className='tag'; s.style.background='#fde2e1'; s.style.color='#b42318'; s.textContent='🏥 Hospitalised'; t.append(s); }
     { const c = splitNotes(e).changes; if (c){ const s=document.createElement('span'); s.className='tag med-tag'; s.textContent='🔁 ' + c; t.append(s); } }
     row.append(d,t); log.append(row);
   });
@@ -708,6 +727,12 @@ function renderReport(){
   });
 
   // Medicines: days each was taken
+  // Hospitalised days in this period
+  const hosp = rows.map(splitNotes).filter(e => e.hospitalised).sort((a, b) => a.key - b.key);
+  $('#hospList').innerHTML = hosp.length
+    ? `<p><b>${hosp.length}</b> day${hosp.length > 1 ? 's' : ''} hospitalised: ${hosp.map(e => e.date).join(', ')}</p>`
+    : '<div class="empty">Not hospitalised in this period.</div>';
+
   // Changes made: every logged change in this period, oldest first
   const chg = rows.map(splitNotes).filter(e => e.changes).sort((a, b) => a.key - b.key);
   $('#changesList').innerHTML = chg.length ? '' : '<div class="empty">No changes logged in this period.</div>';
