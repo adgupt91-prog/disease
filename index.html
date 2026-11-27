@@ -238,6 +238,8 @@ h2{font:600 1.1rem var(--display);margin:0}
       </div>
       <label for="notes" class="eyebrow" style="margin-top:8px">Notes (optional)</label>
       <textarea id="notes" placeholder="Food, sleep, dose, triggers…"></textarea>
+      <label for="changes" class="eyebrow" style="margin-top:8px">🔁 Change/Changes made from today onwards (optional)</label>
+      <textarea id="changes" placeholder="e.g. Started matte privacy screen glass, eating more vitamin C, new LED bulbs…"></textarea>
     </form>
 
     <div id="status" class="status" hidden></div>
@@ -300,6 +302,12 @@ h2{font:600 1.1rem var(--display);margin:0}
         <h2>Stomach symptoms</h2>
         <div class="chartbox"><canvas id="cStomach"></canvas></div>
       </div>
+    </div>
+
+    <div class="card">
+      <h2>🔁 Changes made</h2>
+      <p>Changes you started on a day (and kept from then on). Compare symptoms before and after each date.</p>
+      <div id="changesList"></div>
     </div>
 
     <div class="card">
@@ -373,7 +381,7 @@ function clearForm(){
   keys.forEach(k=>{ const el=$('#'+k); el.checked=false; el.dispatchEvent(new Event('change')); });
   document.querySelectorAll('#form input[type=checkbox], #form input[type=radio]').forEach(i=>i.checked=false);
   document.querySelectorAll('.sev').forEach(s=>s.hidden=true);
-  $('#medOther').value=''; $('#medOther').hidden=true; $('#notes').value='';
+  $('#medOther').value=''; $('#medOther').hidden=true; $('#notes').value=''; $('#changes').value='';
   updateSummary();
 }
 // Load the selected day's saved entry (if any) into the form
@@ -423,6 +431,7 @@ document.querySelectorAll('.sym').forEach(card=>{
   if (subs) subs.addEventListener('change', ()=>{ updateSummary(); disarm(); });
 });
 $('#notes').addEventListener('input', disarm);
+$('#changes').addEventListener('input', disarm);
 // Headache: picking a type opens its Mild / Severe / Extreme row
 document.querySelectorAll('.htype').forEach(h=>{
   const t = h.querySelector('input[name="headacheType"]'), sev = h.querySelector('.sev');
@@ -450,6 +459,12 @@ function medicinesList(){
   return list;
 }
 
+// "Changes" are saved inside the Notes column after this marker, so the Google Sheet / Apps Script need no change.
+const CHG_MARK = '[Changes from today] ';
+function splitNotes(e){
+  const raw = String(e.notes || ''), i = raw.indexOf(CHG_MARK);
+  return i < 0 ? {...e, notes: raw, changes: ''} : {...e, notes: raw.slice(0, i).trim(), changes: raw.slice(i + CHG_MARK.length).trim()};
+}
 const vals = n => [...document.querySelectorAll(`input[name="${n}"]:checked`)].map(i=>i.value);
 function collect(){
   return {
@@ -458,7 +473,7 @@ function collect(){
     stomach: $('#stomach').checked, stomachSymptoms: vals('stomachSymptoms'),
     back: $('#back').checked,
     medicines: medicinesList().join(', '),
-    notes: $('#notes').value.trim()
+    notes: [$('#notes').value.trim(), $('#changes').value.trim() ? CHG_MARK + $('#changes').value.trim() : ''].filter(Boolean).join('\n')
   };
 }
 function updateSummary(){
@@ -500,7 +515,7 @@ function fill(e){
   const meds = splitList(e.medicines), other = meds.filter(m => !MEDS.includes(m));
   document.querySelectorAll('input[name="medicines"]').forEach(i=>i.checked = meds.includes(i.value));
   $('#medOtherChk').checked = other.length > 0; $('#medOther').hidden = !other.length; $('#medOther').value = other.join(', ');
-  $('#notes').value = e.notes || '';
+  { const p = splitNotes(e); $('#notes').value = p.notes; $('#changes').value = p.changes; }
   updateSummary();
 }
 
@@ -527,6 +542,7 @@ function renderLog(entries){
     if (!tags.length){ const s=document.createElement('span'); s.className='tag none'; s.textContent='Symptom-free'; t.append(s); }
     tags.forEach(x=>{ const s=document.createElement('span'); s.className='tag'; s.textContent=x; t.append(s); });
     if (e.medicines){ const s=document.createElement('span'); s.className='tag med-tag'; s.textContent='💊 ' + e.medicines; t.append(s); }
+    { const c = splitNotes(e).changes; if (c){ const s=document.createElement('span'); s.className='tag med-tag'; s.textContent='🔁 ' + c; t.append(s); } }
     row.append(d,t); log.append(row);
   });
   markSelectedRow();
@@ -692,6 +708,14 @@ function renderReport(){
   });
 
   // Medicines: days each was taken
+  // Changes made: every logged change in this period, oldest first
+  const chg = rows.map(splitNotes).filter(e => e.changes).sort((a, b) => a.key - b.key);
+  $('#changesList').innerHTML = chg.length ? '' : '<div class="empty">No changes logged in this period.</div>';
+  chg.forEach(e => { const r = document.createElement('div'); r.className = 'row';
+    const d = document.createElement('div'); d.className = 'd'; d.textContent = e.date;
+    const t = document.createElement('div'); t.className = 'tags'; const s = document.createElement('span'); s.className = 'tag med-tag';
+    s.textContent = '🔁 ' + e.changes; t.append(s); r.append(d, t); $('#changesList').append(r); });
+
   const medDays = new Map();
   rows.forEach(e => new Set(splitList(e.medicines)).forEach(m => medDays.set(m, (medDays.get(m)||0) + 1)));
   const medList = [...medDays.entries()].sort((a,b)=>b[1]-a[1]);
