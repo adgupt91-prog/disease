@@ -346,7 +346,10 @@ h2{font:600 1.1rem var(--display);margin:0}
 
     <div class="card">
       <h2>🔗 Cause → Effect</h2>
-      <p>What you linked to each food, with the number of days. Most frequent first.</p>
+      <p>What you had on each date and what it caused. Newest first.</p>
+      <div id="ceDates"></div>
+      <h2 style="margin-top:8px">Summary by cause</h2>
+      <p>Each cause with its effects, number of days and dates.</p>
       <div id="ceReport"></div>
     </div>
 
@@ -877,16 +880,25 @@ function renderReport(){
   });
 
   // Cause → Effect: days per cause, and days per effect of that cause
-  const ce = new Map();
-  rows.forEach(e => splitNotes(e).links.forEach(l => {
+  const ce = new Map(), ceDays = rows.map(splitNotes).filter(e => e.links.length).sort((a,b) => b.key - a.key);
+  ceDays.forEach(e => e.links.forEach(l => {
     const c = ce.get(l.cause) || {days:0, eff:new Map()}; c.days++;
-    l.effects.forEach(x => c.eff.set(x, (c.eff.get(x)||0) + 1)); ce.set(l.cause, c);
+    l.effects.forEach(x => c.eff.set(x, [...(c.eff.get(x)||[]), e.key])); ce.set(l.cause, c);
   }));
+  // Date-wise: one block per day
+  $('#ceDates').innerHTML = ceDays.length ? '' : '<div class="empty">No causes logged in this period.</div>';
+  ceDays.forEach(e => {
+    const r = mk('div','ce-rep'), h = mk('div');
+    h.append(mk('b','',e.date), ' ', mk('small','',new Date(e.key).toLocaleDateString('en-IN',{weekday:'long',timeZone:'UTC'}))); r.append(h);
+    e.links.forEach(l => { const t = mk('div','tags'); t.append(mk('span','tag med-tag',l.cause), '→'); l.effects.forEach(x => t.append(mk('span','tag',x))); r.append(t); });
+    $('#ceDates').append(r);
+  });
   $('#ceReport').innerHTML = ce.size ? '' : '<div class="empty">No causes logged in this period.</div>';
   [...ce.entries()].sort((a,b) => b[1].days - a[1].days).forEach(([cause, c]) => {
     const r = mk('div','ce-rep'), h = mk('div'); h.append(mk('b','',cause), ' ', mk('small','',`${c.days} day${c.days>1?'s':''}`));
-    const t = mk('div','tags'); [...c.eff.entries()].sort((a,b)=>b[1]-a[1]).forEach(([x,n]) => t.append(mk('span','tag',`→ ${x} × ${n}`)));
-    r.append(h,t); $('#ceReport').append(r);
+    r.append(h);
+    [...c.eff.entries()].sort((a,b)=>b[1].length-a[1].length).forEach(([x,ds]) => { const t = mk('div','tags');
+      t.append(mk('span','tag',`→ ${x} × ${ds.length}`), mk('small','',ds.map(shortKey).join(', '))); r.append(t); }); $('#ceReport').append(r);
   });
 
   // Medicines: days each was taken
