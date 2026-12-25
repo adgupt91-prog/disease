@@ -168,6 +168,12 @@ h2{font:600 1.1rem var(--display);margin:0}
 .heat td.y{background:var(--warn)} .heat td.n{background:var(--accent-soft)} .heat td.x{background:transparent;outline:1px dashed var(--line);outline-offset:-3px}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.78rem;color:var(--muted)}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:middle}
+/* Section colours: each section sets --h; the tint is mixed into the surface, so it also works in dark mode */
+.tint{background:color-mix(in srgb,var(--h) 13%,var(--surface));border-color:color-mix(in srgb,var(--h) 32%,var(--line))}
+.t-teal{--h:#2aa198} .t-lav{--h:#8a6be8} .t-peach{--h:#f08a3c} .t-green{--h:#46b35a} .t-yellow{--h:#e6b800}
+.t-pink{--h:#ec4f8f} .t-blue{--h:#3b8ef0} .t-red{--h:#e5484d} .t-sand{--h:#a9825a} .t-cyan{--h:#12b5d6} .t-slate{--h:#7488a8}
+.tint .ce-row{background:var(--surface)}
+.tint .heat td{border-color:transparent;background-clip:padding-box}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -186,7 +192,7 @@ h2{font:600 1.1rem var(--display);margin:0}
 
   <!-- LOG VIEW -->
   <section id="viewLog" style="display:flex;flex-direction:column;gap:20px">
-    <div class="datebox">
+    <div class="datebox tint t-teal">
       <div class="dlabel">
         <div id="date"></div>
         <span class="dsub" id="dateSub">Today</span>
@@ -198,7 +204,7 @@ h2{font:600 1.1rem var(--display);margin:0}
     </div>
 
     <form id="form" autocomplete="off" style="display:flex;flex-direction:column;gap:12px">
-      <div class="sym" data-key="headache">
+      <div class="sym tint t-lav" data-key="headache">
         <label><input type="checkbox" class="main" id="headache">
           <div><div class="name">Headache</div><div class="hint">Pick the type below</div></div></label>
         <div class="subs head-subs" hidden>
@@ -220,11 +226,11 @@ h2{font:600 1.1rem var(--display);margin:0}
           </div>
         </div>
       </div>
-      <div class="sym" data-key="neck">
+      <div class="sym tint t-peach" data-key="neck">
         <label><input type="checkbox" class="main" id="neck">
           <div><div class="name">Cervical neck pain</div></div></label>
       </div>
-      <div class="sym" data-key="stomach">
+      <div class="sym tint t-green" data-key="stomach">
         <label><input type="checkbox" class="main" id="stomach">
           <div><div class="name">Stomach upset</div><div class="hint">Select all that apply</div></div></label>
         <div class="subs" hidden>
@@ -248,11 +254,11 @@ h2{font:600 1.1rem var(--display);margin:0}
           <label class="chip"><input type="checkbox" name="stomachSymptoms" value="Blood in stool / Black stool"><span>Blood in stool / Black stool</span></label>
         </div>
       </div>
-      <div class="sym" data-key="back">
+      <div class="sym tint t-yellow" data-key="back">
         <label><input type="checkbox" class="main" id="back">
           <div><div class="name">Low back pain</div></div></label>
       </div>
-      <div class="med" id="medBox">
+      <div class="med tint t-pink" id="medBox">
         <div><div class="name" style="font-weight:600;font-size:1.05rem" id="medTitle">💊 Medicine taken today</div><div class="hint" style="font-size:.85rem;color:var(--muted)">Select all you took (optional)</div></div>
         <div class="subs">
           <label class="chip"><input type="checkbox" name="medicines" value="Nucoxia MR"><span>Nucoxia MR</span></label>
@@ -265,27 +271,29 @@ h2{font:600 1.1rem var(--display);margin:0}
         </div>
         <input type="text" id="medOther" placeholder="Write other medicine name(s), separated by commas" maxlength="200" hidden>
       </div>
-      <div class="med" id="ceBox">
+      <div class="med tint t-blue" id="ceBox">
         <div><div class="name" style="font-weight:600;font-size:1.05rem">🔗 Cause → Effect</div><div class="hint" style="font-size:.85rem;color:var(--muted)">What you had, and what it did to you (optional)</div></div>
         <div class="ce-list" id="ceList"></div>
         <button type="button" class="ce-add" id="ceAdd">+ Add another cause</button>
       </div>
-      <div class="eyebrow" style="margin-top:8px">🏥 Hospitalised today?</div>
+      <div class="med tint t-red">
+      <div style="font-weight:600;font-size:1.05rem">🏥 Hospitalised today?</div>
       <div style="display:flex;gap:8px">
         <label class="chip"><input type="radio" name="hosp" value="No" checked><span>No</span></label>
         <label class="chip"><input type="radio" name="hosp" value="Yes"><span>Yes, hospitalised</span></label>
       </div>
+      </div>
       <label for="notes" class="eyebrow" style="margin-top:8px">Notes (optional)</label>
-      <textarea id="notes" placeholder="Food, sleep, dose, triggers…"></textarea>
+      <textarea class="tint t-sand" id="notes" placeholder="Food, sleep, dose, triggers…"></textarea>
       <label for="changes" class="eyebrow" style="margin-top:8px">🔁 Change/Changes made from today onwards (optional)</label>
-      <textarea id="changes" placeholder="e.g. Started matte privacy screen glass, eating more vitamin C, new LED bulbs…"></textarea>
+      <textarea class="tint t-cyan" id="changes" placeholder="e.g. Started matte privacy screen glass, eating more vitamin C, new LED bulbs…"></textarea>
     </form>
 
     <div id="status" class="status" hidden></div>
 
     <div style="display:flex;flex-direction:column;gap:10px">
       <h2>Recent days <span style="font:400 .8rem var(--body);color:var(--muted)">· tap a day to edit it</span></h2>
-      <div id="log" class="log"><div class="empty">Loading saved entries…</div></div>
+      <div id="log" class="log tint t-slate"><div class="empty">Loading saved entries…</div></div>
     </div>
   </section>
 
@@ -301,49 +309,49 @@ h2{font:600 1.1rem var(--display);margin:0}
     <div id="rStatus" class="status" hidden></div>
 
     <div class="stats">
-      <div class="stat"><div class="v" id="sLogged">–</div><div class="l">Days logged</div></div>
-      <div class="stat"><div class="v" id="sFree">–</div><div class="l">Symptom-free days</div></div>
-      <div class="stat"><div class="v" id="sMissed">–</div><div class="l">Days not logged</div></div>
-      <div class="stat"><div class="v small" id="sTop">–</div><div class="l">Most frequent</div></div>
+      <div class="stat tint t-teal"><div class="v" id="sLogged">–</div><div class="l">Days logged</div></div>
+      <div class="stat tint t-green"><div class="v" id="sFree">–</div><div class="l">Symptom-free days</div></div>
+      <div class="stat tint t-sand"><div class="v" id="sMissed">–</div><div class="l">Days not logged</div></div>
+      <div class="stat tint t-peach"><div class="v small" id="sTop">–</div><div class="l">Most frequent</div></div>
     </div>
 
     <div class="grid2">
-      <div class="card">
+      <div class="card tint t-teal">
         <h2>Share of symptoms</h2>
         <p>Each symptom's part of all symptom-days.</p>
         <div class="chartbox"><canvas id="cPie"></canvas></div>
       </div>
-      <div class="card">
+      <div class="card tint t-peach">
         <h2>Days with each symptom</h2>
         <p>Out of the days you logged.</p>
         <div class="chartbox"><canvas id="cBar"></canvas></div>
       </div>
     </div>
 
-    <div class="card">
+    <div class="card tint t-yellow">
       <h2>Day by day</h2>
       <p>Number of symptoms on each day. Empty gaps are days with no entry.</p>
       <div class="chartbox tall"><canvas id="cTimeline"></canvas></div>
     </div>
 
-    <div class="card">
+    <div class="card tint t-slate">
       <h2>Symptom calendar</h2>
       <div class="legend"><span><i style="background:var(--warn)"></i>Had it</span><span><i style="background:var(--accent-soft)"></i>Didn't</span><span><i style="outline:1px dashed var(--line)"></i>Not logged</span></div>
       <div class="scroll"><table class="heat" id="heat"></table></div>
     </div>
 
     <div class="grid2">
-      <div class="card">
+      <div class="card tint t-lav">
         <h2>Headache type &amp; severity</h2>
         <div class="chartbox"><canvas id="cHead"></canvas></div>
       </div>
-      <div class="card">
+      <div class="card tint t-green">
         <h2>Stomach symptoms</h2>
         <div class="chartbox"><canvas id="cStomach"></canvas></div>
       </div>
     </div>
 
-    <div class="card">
+    <div class="card tint t-blue">
       <h2>🔗 Cause → Effect</h2>
       <p>What you had on each date and what it caused. Newest first.</p>
       <div id="ceDates"></div>
@@ -352,24 +360,24 @@ h2{font:600 1.1rem var(--display);margin:0}
       <div id="ceReport"></div>
     </div>
 
-    <div class="card">
+    <div class="card tint t-red">
       <h2>🏥 Hospitalised</h2>
       <div id="hospList"></div>
     </div>
 
-    <div class="card">
+    <div class="card tint t-cyan">
       <h2>🔁 Changes made</h2>
       <p>Changes you started on a day (and kept from then on). Compare symptoms before and after each date.</p>
       <div id="changesList"></div>
     </div>
 
-    <div class="card">
+    <div class="card tint t-pink">
       <h2>💊 Medicines taken</h2>
       <p>Number of days each medicine was taken in this period.</p>
       <div class="chartbox" id="medChartBox"><canvas id="cMed"></canvas></div>
     </div>
 
-    <div class="card">
+    <div class="card tint t-sand">
       <h2>By weekday</h2>
       <p>Average number of symptoms on each day of the week.</p>
       <div class="chartbox"><canvas id="cWeek"></canvas></div>
