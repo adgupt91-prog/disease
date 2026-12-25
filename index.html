@@ -88,6 +88,36 @@ h1{font:700 1.75rem/1.15 var(--display);margin:0;letter-spacing:-.01em;text-wrap
 .med input[type=text]{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;background:var(--bg);color:var(--ink)}
 .med input[type=text]:focus{outline:2px solid var(--accent);outline-offset:0}
 .tag.med-tag{background:transparent;border:1px solid var(--line)}
+/* Cause -> Effect */
+.ce-list{display:flex;flex-direction:column;gap:12px}
+.ce-row{border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.ce-pair{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center}
+.ce-arrow{color:var(--accent);font-weight:600;font-size:1.2rem}
+.ce-col{display:flex;flex-direction:column;gap:4px;min-width:0;align-self:stretch}
+.ce-lab{font-size:.78rem;color:var(--muted);font-weight:600}
+.ce-field{flex:1;display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;text-align:left;min-height:46px;
+  background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:8px 12px;font-size:.92rem;line-height:1.35}
+.ce-field span{min-width:0;overflow-wrap:anywhere}
+.ce-field::after{content:"▾";color:var(--muted);flex:none}
+.ce-field.blank{color:var(--muted);font-weight:500}
+.ce-field[aria-expanded="true"]{border-color:var(--accent)}
+.ce-panel{border:1px solid var(--accent);border-radius:10px;overflow:hidden;background:var(--surface)}
+.med .ce-search{border:0;border-bottom:1px solid var(--line);border-radius:0}
+.ce-opts{max-height:280px;overflow-y:auto;overscroll-behavior:contain}
+.ce-group{position:sticky;top:0;background:var(--accent-soft);color:var(--ink);font-size:.78rem;font-weight:600;padding:5px 12px}
+.ce-opt{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;background:transparent;color:var(--ink);font-weight:400;font-size:.95rem;
+  padding:11px 12px;border-radius:0;border-bottom:1px solid var(--line)}
+.ce-opt:hover{background:var(--bg)}
+.ce-opt[aria-selected="true"]{font-weight:600;color:var(--accent)}
+.ce-opt[aria-selected="true"]::after{content:"✓"}
+.ce-opt:focus-visible{outline-offset:-3px}
+.ce-done{width:100%;border-radius:0}
+.ce-row .ce-remove{align-self:flex-end;padding:2px 4px;font-size:.85rem}
+.ce-add{align-self:flex-start;background:transparent;color:var(--accent);border:1px solid var(--accent);padding:9px 14px;font-size:.92rem}
+.ce-rep{display:flex;flex-direction:column;gap:6px;padding:12px 0;border-top:1px solid var(--line)}
+.ce-rep:first-child{border-top:0;padding-top:0}
+.ce-rep b{font-weight:600}
+.ce-rep small{color:var(--muted);font-size:.8rem}
 textarea{width:100%;min-height:72px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;
   font:inherit;background:var(--surface);color:var(--ink);resize:vertical}
 textarea:focus{outline:2px solid var(--accent);outline-offset:0}
@@ -236,6 +266,11 @@ h2{font:600 1.1rem var(--display);margin:0}
         </div>
         <input type="text" id="medOther" placeholder="Write other medicine name(s), separated by commas" maxlength="200" hidden>
       </div>
+      <div class="med" id="ceBox">
+        <div><div class="name" style="font-weight:600;font-size:1.05rem">🔗 Cause → Effect</div><div class="hint" style="font-size:.85rem;color:var(--muted)">What you had, and what it did to you (optional)</div></div>
+        <div class="ce-list" id="ceList"></div>
+        <button type="button" class="ce-add" id="ceAdd">+ Add another cause</button>
+      </div>
       <div class="eyebrow" style="margin-top:8px">🏥 Hospitalised today?</div>
       <div style="display:flex;gap:8px">
         <label class="chip"><input type="radio" name="hosp" value="No" checked><span>No</span></label>
@@ -307,6 +342,12 @@ h2{font:600 1.1rem var(--display);margin:0}
         <h2>Stomach symptoms</h2>
         <div class="chartbox"><canvas id="cStomach"></canvas></div>
       </div>
+    </div>
+
+    <div class="card">
+      <h2>🔗 Cause → Effect</h2>
+      <p>What you linked to each food, with the number of days. Most frequent first.</p>
+      <div id="ceReport"></div>
     </div>
 
     <div class="card">
@@ -391,7 +432,7 @@ function clearForm(){
   keys.forEach(k=>{ const el=$('#'+k); el.checked=false; el.dispatchEvent(new Event('change')); });
   document.querySelectorAll('#form input[type=checkbox], #form input[type=radio]').forEach(i=>i.checked=false);
   document.querySelectorAll('.sev').forEach(s=>s.hidden=true);
-  $('#medOther').value=''; $('#medOther').hidden=true; $('#notes').value=''; $('#changes').value=''; setHosp(false);
+  $('#medOther').value=''; $('#medOther').hidden=true; $('#notes').value=''; $('#changes').value=''; setHosp(false); setLinks([]);
   updateSummary();
 }
 // Load the selected day's saved entry (if any) into the form
@@ -473,13 +514,21 @@ function medicinesList(){
 // "Changes" are saved inside the Notes column after this marker, so the Google Sheet / Apps Script need no change.
 const CHG_MARK = '[Changes from today] ';
 const HOSP_MARK = '[Hospitalised today] Yes';
+// Each cause/effect link is one line in Notes: "[Cause→Effect] Milk (Doodh) → Gas, Bloating"
+const LINK_MARK = '[Cause→Effect] ';
 function splitNotes(e){
-  let raw = String(e.notes || '');
+  let raw = String(e.notes || ''), changes = '';
   const hospitalised = raw.includes(HOSP_MARK);
   raw = raw.replace(HOSP_MARK, '');
   const i = raw.indexOf(CHG_MARK);
-  return i < 0 ? {...e, notes: raw.trim(), changes: '', hospitalised}
-               : {...e, notes: raw.slice(0, i).trim(), changes: raw.slice(i + CHG_MARK.length).trim(), hospitalised};
+  if (i >= 0){ changes = raw.slice(i + CHG_MARK.length).trim(); raw = raw.slice(0, i); }
+  const links = [], rest = [];
+  raw.split(/\r?\n/).forEach(line => {
+    const at = line.indexOf(' → ');
+    if (line.startsWith(LINK_MARK) && at > 0) links.push({cause: line.slice(LINK_MARK.length, at).trim(), effects: splitList(line.slice(at + 3))});
+    else rest.push(line);
+  });
+  return {...e, notes: rest.join('\n').trim(), changes, hospitalised, links};
 }
 const hospSel = () => (document.querySelector('input[name="hosp"]:checked') || {}).value === 'Yes';
 const setHosp = yes => document.querySelectorAll('input[name="hosp"]').forEach(i => i.checked = i.value === (yes ? 'Yes' : 'No'));
@@ -491,7 +540,7 @@ function collect(){
     stomach: $('#stomach').checked, stomachSymptoms: vals('stomachSymptoms'),
     back: $('#back').checked,
     medicines: medicinesList().join(', '),
-    notes: [$('#notes').value.trim(), hospSel() ? HOSP_MARK : '', $('#changes').value.trim() ? CHG_MARK + $('#changes').value.trim() : ''].filter(Boolean).join('\n')
+    notes: [$('#notes').value.trim(), ...linksList().map(l => `${LINK_MARK}${l.cause} → ${l.effects.join(', ')}`), hospSel() ? HOSP_MARK : '', $('#changes').value.trim() ? CHG_MARK + $('#changes').value.trim() : ''].filter(Boolean).join('\n')
   };
 }
 function updateSummary(){
@@ -502,7 +551,8 @@ function updateSummary(){
   });
   const meds = vals('medicines').length + ($('#medOtherChk').checked ? 1 : 0);
   $('#summary').textContent = (on.length ? `${on.length} selected: ${on.join(', ')}` : 'No symptoms selected — saves as a symptom-free day')
-    + (meds ? ` · 💊 ${meds} medicine${meds>1?'s':''}` : '');
+    + (meds ? ` · 💊 ${meds} medicine${meds>1?'s':''}` : '')
+    + (linksList().length ? ` · 🔗 ${linksList().length} cause${linksList().length>1?'s':''}` : '');
 }
 function showStatus(msg, kind, el='#status'){
   const s = $(el); s.hidden = false; s.className = 'status ' + (kind||''); s.textContent = msg;
@@ -533,7 +583,7 @@ function fill(e){
   const meds = splitList(e.medicines), other = meds.filter(m => !MEDS.includes(m));
   document.querySelectorAll('input[name="medicines"]').forEach(i=>i.checked = meds.includes(i.value));
   $('#medOtherChk').checked = other.length > 0; $('#medOther').hidden = !other.length; $('#medOther').value = other.join(', ');
-  { const p = splitNotes(e); $('#notes').value = p.notes; $('#changes').value = p.changes; setHosp(p.hospitalised); }
+  { const p = splitNotes(e); $('#notes').value = p.notes; $('#changes').value = p.changes; setHosp(p.hospitalised); setLinks(p.links); }
   updateSummary();
 }
 
@@ -560,6 +610,7 @@ function renderLog(entries){
     if (!tags.length){ const s=document.createElement('span'); s.className='tag none'; s.textContent='Symptom-free'; t.append(s); }
     tags.forEach(x=>{ const s=document.createElement('span'); s.className='tag'; s.textContent=x; t.append(s); });
     if (e.medicines){ const s=document.createElement('span'); s.className='tag med-tag'; s.textContent='💊 ' + e.medicines; t.append(s); }
+    splitNotes(e).links.forEach(l=>{ const s=document.createElement('span'); s.className='tag med-tag'; s.textContent=`🔗 ${l.cause} → ${l.effects.join(', ')}`; t.append(s); });
     if (splitNotes(e).hospitalised){ const s=document.createElement('span'); s.className='tag'; s.style.background='#fde2e1'; s.style.color='#b42318'; s.textContent='🏥 Hospitalised'; t.append(s); }
     { const c = splitNotes(e).changes; if (c){ const s=document.createElement('span'); s.className='tag med-tag'; s.textContent='🔁 ' + c; t.append(s); } }
     row.append(d,t); log.append(row);
@@ -569,6 +620,103 @@ function renderLog(entries){
 function markSelectedRow(){
   document.querySelectorAll('#log .row').forEach(r => r.classList.toggle('sel', r.dataset.date === fmtKey(selKey)));
 }
+
+/* ---------- Cause → Effect ---------- */
+const CAUSES = {
+  'Fruits':'Apple (Seb)|Apricot (Khubani)|Avocado|Banana (Kela)|Ber (Indian jujube)|Black grapes (Kale angoor)|Blackberry|Blueberry|Cherry|Coconut (Nariyal)|Custard apple (Sitaphal)|Dates (Khajoor)|Dragon fruit|Fig (Anjeer)|Gooseberry (Amla)|Grapefruit|Green grapes (Angoor)|Guava (Amrood)|Jackfruit ripe (Kathal)|Jamun|Kiwi|Lemon (Nimbu)|Litchi|Loquat (Lokat)|Mango (Aam)|Mausambi (Sweet lime)|Mulberry (Shahtoot)|Muskmelon (Kharbuja)|Orange (Santra)|Papaya (Papita)|Passion fruit|Peach (Aadu)|Pear (Nashpati)|Persimmon (Amarphal)|Phalsa|Pineapple (Ananas)|Plum (Aloo bukhara)|Pomegranate (Anar)|Raspberry|Raw mango (Kairi)|Sapota (Chikoo)|Star fruit (Kamrakh)|Strawberry|Tamarind (Imli)|Watermelon (Tarbooj)|Wood apple (Bel)|Fruit chaat / Mixed fruit',
+  'Vegetables':'Arbi (Colocasia)|Ash gourd (Petha)|Baby corn|Bathua|Beetroot (Chukandar)|Bitter gourd (Karela)|Bottle gourd (Lauki)|Brinjal (Baingan)|Broccoli|Cabbage (Patta gobhi)|Capsicum (Shimla mirch)|Carrot (Gajar)|Cauliflower (Phool gobhi)|Celery|Cluster beans (Gwar phali)|Coriander leaves (Dhaniya)|Cucumber (Kheera)|Curry leaves (Kadi patta)|Drumstick (Sahjan)|Fenugreek leaves (Methi)|French beans|Garlic (Lehsun)|Ginger (Adrak)|Green chilli (Hari mirch)|Green peas (Matar)|Ivy gourd (Kundru)|Kakdi|Lettuce|Lotus stem (Kamal kakdi)|Mint (Pudina)|Mushroom|Mustard leaves (Sarson saag)|Okra (Bhindi)|Onion (Pyaaz)|Pointed gourd (Parwal)|Potato (Aloo)|Pumpkin (Kaddu)|Radish (Mooli)|Raw banana (Kaccha kela)|Raw jackfruit (Kathal sabzi)|Ridge gourd (Tori)|Round gourd (Tinda)|Spinach (Palak)|Spring onion|Sweet corn (Bhutta)|Sweet potato (Shakarkandi)|Tomato (Tamatar)|Turnip (Shalgam)|Yam (Jimikand)|Zucchini|Salad (raw)',
+  'Grains & cereals':'Amaranth (Rajgira)|Barley (Jau)|Bajra (Pearl millet)|Besan (Gram flour)|Bread - brown|Bread - white|Brown rice|Buckwheat (Kuttu)|Cornflakes|Daliya (Broken wheat)|Foxtail millet (Kangni)|Jowar (Sorghum)|Kodo millet|Little millet (Kutki)|Maida (Refined flour)|Makki (Maize flour)|Multigrain atta|Muesli|Murmura (Puffed rice)|Oats|Pasta|Poha (Flattened rice)|Quinoa|Ragi (Finger millet)|Sabudana|Sama rice (Barnyard millet)|Sattu|Semolina (Suji)|Singhara atta|Vermicelli (Seviyan)|Wheat roti (Gehu)|White rice (Chawal)',
+  'Dals, beans & legumes':'Arhar / Toor dal|Black chana (Kala chana)|Chana dal|Chickpeas (Chole)|Horse gram (Kulthi)|Kidney beans (Rajma)|Lobia (Black-eyed peas)|Masoor dal|Moong dal|Moong whole / sprouts|Moth beans|Roasted chana|Soya chunks|Soybean|Tofu|Urad dal|White peas (Matra)|Mixed dal',
+  'Milk & dairy':'Butter (Makhan)|Buttermilk (Chaach)|Cheese|Condensed milk|Cream (Malai)|Curd (Dahi)|Ghee|Ice cream|Khoya (Mawa)|Kulfi|Lassi|Milk (Doodh)|Paneer|Raita|Whey protein|Yogurt - flavoured',
+  'Nuts, seeds & dry fruits':'Almonds (Badam)|Cashew (Kaju)|Chia seeds|Dried fig (Sukha anjeer)|Flax seeds (Alsi)|Fox nuts (Makhana)|Melon seeds (Magaz)|Peanut butter|Peanuts (Moongfali)|Pine nuts (Chilgoza)|Pistachio (Pista)|Prunes|Pumpkin seeds|Raisins (Kishmish)|Sesame (Til)|Sunflower seeds|Walnut (Akhrot)',
+  'Drinks':'Aam panna|Alcohol - beer|Alcohol - spirits|Alcohol - wine|Badam milk|Black coffee|Black tea|Coconut water (Nariyal pani)|Coffee|Cold coffee|Cold drink / Soda|Cold water|Energy drink|Fruit juice - fresh|Fruit juice - packed|Green tea|Hot chocolate|Jaljeera|Lemon water (Nimbu pani)|Milk tea (Chai)|Milkshake|Rooh Afza / Sharbat|Smoothie|Sugarcane juice (Ganne ka ras)|Thandai|Vegetable juice',
+  'Egg, meat & fish':'Chicken|Crab|Egg - boiled|Egg - omelette / fried|Fish|Mutton|Prawns|Sausage / Salami',
+  'Indian meals & snacks':'Aloo tikki|Bhel puri|Biryani|Chole bhature|Dhokla|Dosa|Gol gappe (Pani puri)|Idli|Kachori|Kadhi|Khichdi|Matar kulcha|Mathri|Namkeen / Bhujia|Naan|Pakora|Papad|Papdi chaat / Dahi bhalla|Paratha|Pav bhaji|Pickle (Achaar)|Poori|Pulao|Sambar|Samosa|Upma|Uttapam|Vada|Vada pav',
+  'Fast food & bakery':'Biscuits|Burger|Cake / Pastry|Chips|Chowmein / Noodles|Cookies|French fries|Fried rice|Maggi / Instant noodles|Momos|Pizza|Popcorn|Rusk|Sandwich|Spring roll|Wrap / Roll',
+  'Sweets & sugar':'Barfi|Chikki|Chocolate|Gajar halwa|Gulab jamun|Halwa|Honey (Shahad)|Jaggery (Gud)|Jalebi|Kheer|Laddu|Rasgulla|Rasmalai|Sugar (Cheeni)|Sugar-free sweetener|Toffee / Candy',
+  'Spices, oils & sauces':'Ajwain|Black pepper (Kali mirch)|Cinnamon (Dalchini)|Cloves (Laung)|Coconut oil|Cumin (Jeera)|Fennel (Saunf)|Garam masala|Green chutney|Hing (Asafoetida)|Mayonnaise|Mustard oil|Olive oil|Red chilli (Lal mirch)|Refined oil|Salt (Namak)|Soy sauce|Tomato ketchup|Turmeric (Haldi)|Vinegar (Sirka)',
+  'Habits & other':'Ate too fast|Empty stomach / Skipped meal|Late dinner|Less water|Lying down after eating|Medicine|Oily food|Outside / Restaurant food|Overeating|Poor sleep|Sitting too long|Smoking / Tobacco|Spicy food|Stale / Leftover food|Stress|Travel'
+};
+const EFFECTS = {
+  'Stomach & digestion':'Gas|Bloating|Acidity|Heartburn (chest burning)|Vomit|Constipation|Nausea|Loose motions / Diarrhoea|Stomach pain / Cramps|Burning in stomach|Sour burps|Frequent burping|Too many farts|Indigestion / Heaviness|Feeling full quickly|Loss of appetite|Hard stool|Incomplete evacuation|Mucus in stool|Blood in stool / Black stool',
+  'Head, body & skin':'Headache|Migraine|Neck pain|Low back pain|Body ache|Joint pain|Dizziness|Weakness / Tiredness|Sleepiness|Poor sleep|Palpitations|Sweating|Fever|Sore throat|Cough / Cold|Mouth ulcers|Dry mouth / Thirst|Bad breath|Itching|Skin rash / Hives|Pimples|Swelling',
+  'Good effects':'Felt better|Good digestion|Clear motion|More energy|No effect'
+};
+const mk = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
+const ceClean = t => t.replace(/[→,;\r\n]/g,' ').replace(/\s+/g,' ').trim();
+let ceRows = [{cause:'', effects:[]}], ceOpen = null;   // ceOpen = {i: row index, kind: 'cause' | 'effect'}
+
+function setLinks(list){
+  ceRows = list.length ? list.map(l => ({cause:l.cause, effects:[...l.effects]})) : [{cause:'', effects:[]}];
+  ceOpen = null; renderLinks();
+}
+// Complete rows only; the same cause picked twice is merged into one
+function linksList(){
+  const m = new Map();
+  ceRows.filter(r => r.cause && r.effects.length).forEach(r => m.set(r.cause, [...new Set([...(m.get(r.cause)||[]), ...r.effects])]));
+  return [...m].map(([cause, effects]) => ({cause, effects}));
+}
+function ceChanged(){ renderLinks(); updateSummary(); disarm(); }
+function renderLinks(){
+  const box = $('#ceList'); box.innerHTML = '';
+  ceRows.forEach((r, i) => {
+    const row = mk('div','ce-row'), pair = mk('div','ce-pair');
+    const field = (kind, label, text) => {
+      const col = mk('div','ce-col'), b = mk('button', 'ce-field' + (text ? '' : ' blank')); b.type = 'button';
+      const open = !!ceOpen && ceOpen.i === i && ceOpen.kind === kind;
+      b.setAttribute('aria-expanded', open); b.setAttribute('aria-label', `${label}: ${text || 'not selected'}`);
+      b.append(mk('span','', text || `Select ${kind}`));
+      b.onclick = () => { ceOpen = open ? null : {i, kind}; renderLinks(); };
+      col.append(mk('div','ce-lab',label), b); return col;
+    };
+    pair.append(field('cause','Cause',r.cause), mk('div','ce-arrow','→'), field('effect','Effect',r.effects.join(', ')));
+    row.append(pair);
+    if (ceOpen && ceOpen.i === i) row.append(cePanel(r, ceOpen.kind));
+    if (ceRows.length > 1 || r.cause || r.effects.length){
+      const x = mk('button','ghost ce-remove','Remove'); x.type = 'button';
+      x.onclick = () => { ceRows.splice(i, 1); if (!ceRows.length) ceRows.push({cause:'', effects:[]}); ceOpen = null; ceChanged(); };
+      row.append(x);
+    }
+    box.append(row);
+  });
+}
+function cePanel(r, kind){
+  const isCause = kind === 'cause', groups = isCause ? CAUSES : EFFECTS;
+  const panel = mk('div','ce-panel'), search = mk('input','ce-search'), opts = mk('div','ce-opts');
+  search.type = 'text'; search.maxLength = 60;
+  search.placeholder = isCause ? 'Search food, e.g. nariyal, milk…' : 'Search effect, e.g. gas…';
+  search.setAttribute('aria-label', search.placeholder);
+  const pick = v => {
+    if (isCause){ r.cause = v; ceOpen = r.effects.length ? null : {i: ceRows.indexOf(r), kind:'effect'}; ceChanged(); return; }
+    r.effects = r.effects.includes(v) ? r.effects.filter(x => x !== v) : [...r.effects, v];
+    const top = opts.scrollTop; ceChanged();   // effects: stay open so more than one can be picked
+    const again = $('#ceList .ce-opts'); if (again) again.scrollTop = top;
+  };
+  const add = (v, label) => { const b = mk('button','ce-opt',label || v); b.type = 'button';
+    b.setAttribute('aria-selected', isCause ? r.cause === v : r.effects.includes(v)); b.onclick = () => pick(v); opts.append(b); };
+  const draw = () => {
+    opts.innerHTML = ''; opts.scrollTop = 0;
+    const typed = ceClean(search.value), words = typed.toLowerCase().split(' ').filter(Boolean);
+    let exact = false;
+    Object.entries(groups).forEach(([g, items]) => {
+      const hit = items.split('|').filter(v => words.every(w => v.toLowerCase().includes(w)));
+      if (!hit.length) return;
+      opts.append(mk('div','ce-group',g));
+      hit.forEach(v => { if (v.toLowerCase() === typed.toLowerCase()) exact = true; add(v); });
+    });
+    if (typed && !exact){ opts.append(mk('div','ce-group','Not in the list?')); add(typed, `+ Add "${typed}"`); }
+  };
+  search.oninput = draw;
+  search.onkeydown = ev => { if (ev.key === 'Enter'){ ev.preventDefault(); const f = opts.querySelector('.ce-opt'); if (f && search.value.trim()) f.click(); } };
+  draw(); panel.append(search, opts);
+  if (!isCause){ const d = mk('button','ce-done','Done'); d.type = 'button'; d.onclick = () => { ceOpen = null; renderLinks(); }; panel.append(d); }
+  return panel;
+}
+$('#ceAdd').onclick = () => {
+  let i = ceRows.findIndex(r => !r.cause && !r.effects.length);
+  if (i < 0) i = ceRows.push({cause:'', effects:[]}) - 1;
+  ceOpen = {i, kind:'cause'}; renderLinks();
+};
 
 const notConfigured = () => SCRIPT_URL.startsWith('PASTE');
 
@@ -592,6 +740,8 @@ $('#save').addEventListener('click', async ()=>{
   if (d.headache && noSev) return showStatus(`Pick how bad the ${noSev.type.toLowerCase()} headache was: Mild, Severe or Extreme.`, 'err');
   if (d.stomach && !d.stomachSymptoms.length) return showStatus('Pick at least one stomach symptom.', 'err');
   if ($('#medOtherChk').checked && !$('#medOther').value.trim()){ $('#medOther').focus(); return showStatus('Write the other medicine name, or untick "Others".', 'err'); }
+  const half = ceRows.find(r => !!r.cause !== !!r.effects.length);
+  if (half) return showStatus(half.cause ? `Pick the effect of "${half.cause}", or remove that cause.` : `Pick the cause of "${half.effects.join(', ')}", or remove it.`, 'err');
   if (notConfigured()) return showStatus('Add your Apps Script Web App URL in index.html first.', 'err');
 
   if (selKey > todayKey()) return showStatus("Future dates can't be logged.", 'err');
@@ -726,6 +876,19 @@ function renderReport(){
       scales:{ x:{ beginAtZero:true, ticks:{precision:0}, title:{display:true,text:'Days'} }, y:{ grid:{display:false} } } }
   });
 
+  // Cause → Effect: days per cause, and days per effect of that cause
+  const ce = new Map();
+  rows.forEach(e => splitNotes(e).links.forEach(l => {
+    const c = ce.get(l.cause) || {days:0, eff:new Map()}; c.days++;
+    l.effects.forEach(x => c.eff.set(x, (c.eff.get(x)||0) + 1)); ce.set(l.cause, c);
+  }));
+  $('#ceReport').innerHTML = ce.size ? '' : '<div class="empty">No causes logged in this period.</div>';
+  [...ce.entries()].sort((a,b) => b[1].days - a[1].days).forEach(([cause, c]) => {
+    const r = mk('div','ce-rep'), h = mk('div'); h.append(mk('b','',cause), ' ', mk('small','',`${c.days} day${c.days>1?'s':''}`));
+    const t = mk('div','tags'); [...c.eff.entries()].sort((a,b)=>b[1]-a[1]).forEach(([x,n]) => t.append(mk('span','tag',`→ ${x} × ${n}`)));
+    r.append(h,t); $('#ceReport').append(r);
+  });
+
   // Medicines: days each was taken
   // Hospitalised days in this period
   const hosp = rows.map(splitNotes).filter(e => e.hospitalised).sort((a, b) => a.key - b.key);
@@ -763,7 +926,7 @@ function renderReport(){
   });
 }
 
-setButton(); updateSummary(); load();
+renderLinks(); setButton(); updateSummary(); load();
 </script>
 </body>
 </html>
