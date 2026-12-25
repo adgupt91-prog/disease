@@ -719,9 +719,14 @@ function cePanel(r, kind){
   search.oninput = draw;
   search.onkeydown = ev => { if (ev.key === 'Enter'){ ev.preventDefault(); const f = opts.querySelector('.ce-opt'); if (f && search.value.trim()) f.click(); } };
   draw(); panel.append(search, opts);
-  if (!isCause){ const d = mk('button','ce-done','Done'); d.type = 'button'; d.onclick = () => { ceOpen = null; renderLinks(); }; panel.append(d); }
+  const d = mk('button','ce-done', isCause ? 'Close' : 'Done'); d.type = 'button'; d.onclick = closePick; panel.append(d);
   return panel;
 }
+function closePick(){ if (ceOpen){ ceOpen = null; renderLinks(); } }
+// Tapping anywhere outside the open dropdown, or pressing Esc, closes it without changing anything
+document.addEventListener('click', ev => { if (ceOpen && !ev.target.closest('.ce-panel, .ce-field, #ceAdd')) closePick(); });
+document.querySelector('main').addEventListener('click', () => {});   // iPhone Safari only reports taps on plain areas if an element here listens
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape') closePick(); });
 $('#ceAdd').onclick = () => {
   let i = ceRows.findIndex(r => !r.cause && !r.effects.length);
   if (i < 0) i = ceRows.push({cause:'', effects:[]}) - 1;
